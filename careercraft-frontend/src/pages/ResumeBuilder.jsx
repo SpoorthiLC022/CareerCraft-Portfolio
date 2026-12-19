@@ -11,7 +11,8 @@ import {
   X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { loadUserResume, saveUserResume, analyzeResumeLocal } from '../utils/resumeStorage';
+import { loadUserResume, saveUserResume } from '../utils/resumeStorage';
+import { analyzeResume } from '../utils/aiAnalyzer';
 import { exportResumePDF } from '../utils/exportPDF';
 
 const ResumeBuilder = ({ user }) => {
@@ -149,19 +150,31 @@ const ResumeBuilder = ({ user }) => {
   };
 
   const handleAnalyzeResume = async () => {
-    const localResult = analyzeResumeLocal(resumeData);
-    setAnalysisResult(localResult);
-    toast.success(`Resume Score: ${localResult.score}%`);
+    try {
+      const result = await analyzeResume(resumeData);
+      setAnalysisResult(result);
+      toast.success(
+        result.source === 'backend-api'
+          ? `Backend Analysis Score: ${result.score}%`
+          : `Local Rule-Based Score: ${result.score}%`
+      );
+    } catch (err) {
+      toast.error(err.message || 'Please enter your Name and Summary before analyzing.');
+    }
   };
 
   const handleSaveResume = async () => {
     setSaving(true);
     try {
-      const { savedToFirestore } = await saveUserResume(user?.uid, {
+      const { savedToFirestore, firestoreError } = await saveUserResume(user?.uid, {
         ...resumeData,
         selectedTemplate,
       });
-      toast.success(savedToFirestore ? 'Resume saved to cloud & browser!' : 'Resume saved locally!');
+      if (savedToFirestore) {
+        toast.success('Resume saved to Firestore & browser!');
+      } else {
+        toast.success(`Resume saved locally (${firestoreError || 'Firestore unavailable'})`);
+      }
     } catch (err) {
       toast.error(err.message || 'Failed to save resume');
     } finally {
@@ -660,9 +673,14 @@ const ResumeBuilder = ({ user }) => {
             {/* Analysis Banner */}
             {analysisResult && (
               <div className="card p-6 mt-6 border-l-4 border-purple-500">
-                <h4 className="font-bold text-gray-900 mb-2">
-                  Resume Analysis Score: {analysisResult.score}%
-                </h4>
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="font-bold text-gray-900">
+                    Resume Completeness Score: {analysisResult.score}%
+                  </h4>
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-medium">
+                    {analysisResult.source === 'backend-api' ? 'Backend Rule-Based API' : 'Local Rule-Based Fallback'}
+                  </span>
+                </div>
                 <ul className="list-disc list-inside text-sm text-gray-700 space-y-1">
                   {analysisResult.suggestions.map((s, i) => (
                     <li key={i}>{s}</li>

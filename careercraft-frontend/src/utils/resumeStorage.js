@@ -1,5 +1,5 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { db } from "../firebase/config";
+import { auth, db } from "../firebase/config";
 
 const DEFAULT_RESUME = {
   personal: {
@@ -49,25 +49,35 @@ export async function loadUserResume(uid) {
 }
 
 export async function saveUserResume(uid, payload) {
-  const record = {
-    ...payload,
-    updatedAt: new Date().toISOString(),
-  };
+  const effectiveUid = uid || auth?.currentUser?.uid || null;
+  const sanitized = JSON.parse(
+    JSON.stringify({
+      ...payload,
+      uid: effectiveUid || "guest",
+      updatedAt: new Date().toISOString(),
+    })
+  );
 
-  const localKey = getResumeStorageKey(uid);
-  window.localStorage.setItem(localKey, JSON.stringify(record));
+  const localKey = getResumeStorageKey(effectiveUid);
+  window.localStorage.setItem(localKey, JSON.stringify(sanitized));
 
   let savedToFirestore = false;
-  if (db && uid) {
+  let firestoreError = null;
+  if (db && effectiveUid) {
     try {
-      await setDoc(doc(db, "resumes", uid), record, { merge: true });
+      await setDoc(doc(db, "resumes", effectiveUid), sanitized, { merge: true });
       savedToFirestore = true;
     } catch (err) {
-      console.warn("Firestore resume write failed, kept in localStorage:", err.message);
+      firestoreError = err.code || err.message || "Firestore write failed";
+      console.warn("Firestore resume write failed, kept in localStorage:", firestoreError);
     }
+  } else if (!db) {
+    firestoreError = "Firestore not initialized";
+  } else {
+    firestoreError = "No authenticated user UID";
   }
 
-  return { record, savedToFirestore };
+  return { record: sanitized, savedToFirestore, firestoreError };
 }
 
 export function analyzeResumeLocal(resumeData) {

@@ -17,6 +17,7 @@ import ResumeBuilder from './pages/ResumeBuilder';
 import JobMatch from './pages/JobMatch';
 import SkillSwap from './pages/SkillSwap';
 import Profile from './pages/Profile';
+import NotFound from './pages/NotFound';
 
 function App() {
   const [user, setUser] = useState(null);
@@ -94,6 +95,7 @@ function App() {
               </ProtectedRoute>
             } 
           />
+          <Route path="*" element={<NotFound />} />
         </Routes>
         <Toaster 
           position="top-right"

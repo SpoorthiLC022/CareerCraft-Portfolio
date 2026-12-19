@@ -15,6 +15,10 @@ export default function Login() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (!auth) {
+      toast.error("Firebase is not configured. Add VITE_FIREBASE_* values to .env.local.");
+      return;
+    }
     setLoading(true);
     
     try {

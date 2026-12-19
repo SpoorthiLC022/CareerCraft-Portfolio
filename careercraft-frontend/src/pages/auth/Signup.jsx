@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
-import { auth } from "../../firebase/config";
+import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { auth, db } from "../../firebase/config";
 import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Eye, EyeOff, Mail, Lock, User, ArrowLeft, Briefcase, Rocket } from "lucide-react";
@@ -32,24 +33,40 @@ export default function Signup() {
       return;
     }
 
+    if (!auth) {
+      toast.error("Firebase is not configured. Add VITE_FIREBASE_* values to .env.local.");
+      return;
+    }
+
     setLoading(true);
     
     try {
       const userCredential = await createUserWithEmailAndPassword(
         auth,
-        formData.email,
+        formData.email.trim(),
         formData.password
       );
-      await updateProfile(userCredential.user, { 
-        displayName: formData.name 
+      await updateProfile(userCredential.user, {
+        displayName: formData.name.trim()
       });
-      toast.success("Account created successfully! 🎉");
+      if (db) {
+        await setDoc(doc(db, "users", userCredential.user.uid), {
+          uid: userCredential.user.uid,
+          displayName: formData.name.trim(),
+          email: userCredential.user.email,
+          targetRole: "",
+          bio: "",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      toast.success("Account created successfully!");
       navigate("/dashboard");
     } catch (err) {
       toast.error(
-        err.message.includes("email-already-in-use")
+        err.message?.includes("email-already-in-use")
           ? "Email already registered"
-          : "Signup failed. Please try again."
+          : err.message || "Signup failed. Please try again."
       );
     } finally {
       setLoading(false);
